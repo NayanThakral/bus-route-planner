@@ -1,38 +1,64 @@
 // Bus Service System: route logic and user input
 #include "bus_graphics.h"
+#include <unordered_map>
+#include <list>
+#include <set>
+#include <climits>
 
 int weight(const Road& r, int mode) {
     return mode == CHEAPEST ? r.fare : mode == SHORTEST ? r.km : r.mins;
 }
 
-// Dijkstra's shortest path algorithm
-vector<int> findPath(int src, int dst, int mode) {
-    int dist[N], parent[N];
-    bool done[N] = {false};
-    for (int i = 0; i < N; i++) { dist[i] = INF; parent[i] = -1; }
-    dist[src] = 0;
+class Graph {
+public:
+    unordered_map<int, list<pair<int,int> > > adjList;
 
-    for (int k = 0; k < N; k++) {
-        int u = -1;
-        for (int i = 0; i < N; i++)
-            if (!done[i] && (u == -1 || dist[i] < dist[u])) u = i;
-        if (dist[u] == INF) break;
-        done[u] = true;
-
-        for (int v = 0; v < N; v++) {
-            int r = findRoad(u, v);
-            if (r != -1 && dist[u] + weight(roads[r], mode) < dist[v]) {
-                dist[v] = dist[u] + weight(roads[r], mode);
-                parent[v] = u;
-            }
-        }
+    void addEdge(int u, int v, int wt, bool direction) {
+        // direction = 1 -> undirected, 0 -> directed
+        adjList[u].push_back(make_pair(v, wt));
+        if (direction == 1) adjList[v].push_back(make_pair(u, wt));
     }
 
-    vector<int> path;
-    if (dist[dst] == INF) return path;
-    for (int v = dst; v != -1; v = parent[v]) path.push_back(v);
-    reverse(path.begin(), path.end());
-    return path;
+    vector<int> DijkstraAlgo(int src, int dst, int n) {
+        vector<int> dist(n, INT_MAX);
+        vector<int> parent(n, -1);
+        set<pair<int,int> > st;
+
+        dist[src] = 0;
+        st.insert(make_pair(0, src));
+
+        while (!st.empty()) {
+            pair<int,int> topElement = *(st.begin());
+            int nodeDistance = topElement.first;
+            int node = topElement.second;
+            st.erase(st.begin());
+
+            for (auto nbr : adjList[node]) {
+                if (nodeDistance + nbr.second < dist[nbr.first]) {
+                    auto result = st.find(make_pair(dist[nbr.first], nbr.first));
+                    if (result != st.end()) st.erase(result);
+
+                    dist[nbr.first] = nodeDistance + nbr.second;
+                    parent[nbr.first] = node; // remember the route
+                    st.insert(make_pair(dist[nbr.first], nbr.first));
+                }
+            }
+        }
+
+        vector<int> path;
+        if (dist[dst] == INT_MAX) return path;
+        for (int v = dst; v != -1; v = parent[v]) path.push_back(v);
+        reverse(path.begin(), path.end());
+        return path;
+    }
+};
+
+// Builds the graph using the chosen weight, then runs Dijkstra
+vector<int> findPath(int src, int dst, int mode) {
+    Graph g;
+    for (int i = 0; i < M; i++)
+        g.addEdge(roads[i].a, roads[i].b, weight(roads[i], mode), 1);
+    return g.DijkstraAlgo(src, dst, N);
 }
 
 int main() {
